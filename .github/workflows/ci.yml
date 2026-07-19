@@ -1,0 +1,53 @@
+name: Continuous Integration & Verification Pipeline
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_secure_pass
+          POSTGRES_DB: fitflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+    - name: Access Repository Codebase
+      uses: actions/checkout@v4
+
+    - name: Initialize Runtime Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-size: 20
+        cache: 'npm'
+
+    - name: Download Dependencies Safely
+      run: npm ci
+
+    - name: Compile and Generate Prisma Client
+      env:
+        DATABASE_URL: "postgresql://postgres:postgres_secure_pass@localhost:5432/fitflow_test?schema=public"
+      run: npx prisma generate
+
+    - name: Ensure Code Cleanliness (Linter check)
+      run: npm run lint
+
+    - name: Build Application Payload
+      env:
+        DATABASE_URL: "postgresql://postgres:postgres_secure_pass@localhost:5432/fitflow_test?schema=public"
+        NEXTAUTH_SECRET: "ci_pipeline_stub_secret"
+      run: npm run build
